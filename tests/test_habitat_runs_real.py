@@ -114,13 +114,9 @@ command = ["sh", "-c", "echo ready > made.txt"]
 [[verification.steps]]
 name = "Reads setup"
 command = ["sh", "-c", "grep -q ready made.txt && sleep {CHECK_PAUSE}"]
-
-[triggers.startup-check]
-enabled = false
 """
-"""The project config of the repository with a habitat: a setup, one task check reading what it
-made, slow enough to be seen, and no check at startup, so the only checks run are the habitat's
-proof and the task's."""
+"""The project config of the repository with a habitat: a setup and one task check reading what
+it made, slow enough to be seen, so the only checks run are the habitat's proof and the task's."""
 
 WROTE = tests.contained_claude.WROTE
 
