@@ -78,7 +78,6 @@ from orbit.cli.backend import Backend, Directories, open_backend, run_in_process
 from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.runtimes import build_runtimes
 from orbit.protocol import (
-    BUILT_IN_ROLE_NAMES,
     KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
     PLANNER,
@@ -1578,46 +1577,11 @@ def test_chat_rereads_the_planners_role_with_the_runtime_given(
     assert isinstance(role, Role) and (role.model, role.runtime) == ("opus", "fake")
 
 
-def test_chat_stops_naming_the_roles_whose_runtime_isnt_on_path(
+@pytest.mark.usefixtures("fake_runtime")
+def test_chat_builds_only_the_runtime_its_roles_run_on_with_no_executable_on_its_path(
     launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
-    result = runner.invoke(app, ["chat", "-C", str(tmp_path)])
-
-    assert result.exit_code == 2
-    assert result.stderr == (
-        f"Roles {', '.join(BUILT_IN_ROLE_NAMES)} use the runtime claude, but claude isn't on PATH."
-        " Install Claude Code, or set those roles' runtime to one you have.\n"
-    )
-    assert launched == []
-
-
-def test_chat_stops_naming_the_roles_on_kiro_when_kiro_cli_isnt_on_path(
-    launched: list[WorkspaceHost],
-    monkeypatch: pytest.MonkeyPatch,
-    stand_in_bin: Path,
-    tmp_path: Path,
-) -> None:
-    monkeypatch.setenv("PATH", str(stand_in_bin))
-    (tmp_path / ".orbit").mkdir()
-    (tmp_path / ".orbit" / "config.toml").write_text('[roles.coder]\nruntime = "kiro"\n')
-    result = runner.invoke(app, ["chat", "-C", str(tmp_path)])
-
-    assert result.exit_code == 2
-    assert result.stderr == (
-        "Roles coder use the runtime kiro, but kiro-cli isn't on PATH. Install the Kiro CLI and"
-        " log in, or set those roles' runtime to one you have.\n"
-    )
-    assert launched == []
-
-
-def test_chat_doesnt_look_for_claude_when_no_enabled_role_runs_on_it(
-    launched: list[WorkspaceHost],
-    fake_runtime: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    monkeypatch.setenv("PATH", str(fake_runtime))
     result = runner.invoke(app, ["chat", "-C", str(tmp_path), "--runtime", "fake"])
 
     assert result.exit_code == 0, result.output
