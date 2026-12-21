@@ -1,7 +1,7 @@
 """Picking a session: the picker shown at startup and on ctrl+p, viewing or activating a saved
 session or starting a new one, and renaming or deleting saved ones."""
 
-from orbit.agent import HostParts, WorkspaceHost
+from orbit.agent.api import HostParts, WorkspaceHost
 from orbit.protocol import (
     BUSY,
     Attach,

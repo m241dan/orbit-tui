@@ -1,5 +1,5 @@
 import pytest
-from orbit.agent import WorkspaceHost
+from orbit.agent.api import WorkspaceHost
 from orbit.protocol import (
     CODER,
     REVIEWER,

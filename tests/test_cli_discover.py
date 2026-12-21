@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 import typer
-from orbit.agent import LocalTls, RunFile
+from orbit.agent.api import LocalTls, RunFile
 from orbit.client import HandshakeRefused, TokenRejected, messages
 from orbit.protocol import NewSession
 from typer.testing import CliRunner

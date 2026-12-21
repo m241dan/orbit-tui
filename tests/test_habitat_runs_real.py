@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from orbit.agent import ControlPlane, SqliteStore, StorageSettings
+from orbit.agent.api import ControlPlane, SqliteStore, StorageSettings
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import BuildSpec

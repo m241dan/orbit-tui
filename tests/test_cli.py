@@ -15,7 +15,7 @@ import httpx2
 import pytest
 import typer
 from orbit import __version__
-from orbit.agent import (
+from orbit.agent.api import (
     AddressingRuntime,
     CheckoutCoderTree,
     ClaudeCliRunner,
@@ -2031,7 +2031,7 @@ def test_a_chat_owns_a_repository_whose_owners_process_ended(
 ) -> None:
     script = (
         "import sys; from pathlib import Path;"
-        " from orbit.agent import WorkspaceLock;"
+        " from orbit.agent.api import WorkspaceLock;"
         " assert WorkspaceLock(Path(sys.argv[1])).take() is None"
     )
     subprocess.run([sys.executable, "-c", script, str(tmp_path / ".orbit")], check=True)

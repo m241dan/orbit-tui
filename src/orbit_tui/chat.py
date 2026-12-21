@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import typer
-from orbit.agent import read_user_config, resolve_config_dir, resolve_state_dir
+from orbit.agent.api import read_user_config, resolve_config_dir, resolve_state_dir
 from orbit.cli.backend import Backend, Directories, open_backend, resolve_workspace, run_in_process
 from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.joining import (

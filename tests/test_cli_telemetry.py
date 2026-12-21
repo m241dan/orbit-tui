@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from orbit.agent import ClaudeCliRunner, ControlPlane, WorkspaceHost
+from orbit.agent.api import ClaudeCliRunner, ControlPlane, WorkspaceHost
 from orbit.protocol import RunTasks
 from orbit.telemetry import Off
 from orbit.telemetry.gauges import OtelGauges
