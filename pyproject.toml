@@ -1,0 +1,87 @@
+[project]
+name = "orbit-tui"
+version = "0.1.0"
+description = "Orbit's terminal frontend"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "orbit",
+    "textual>=8.2.8",
+    "typer>=0.27.3",
+]
+
+[project.scripts]
+orbit-tui = "orbit_tui.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+# Orbit itself, from the checkout beside this one: the protocol, the client and the backend the
+# chat command can run in-process.
+[tool.uv.sources]
+orbit = { path = "../orbit", editable = true }
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.170.17",
+    "jsonschema>=4.26.0",
+    "lizard>=1.24.1",
+    "mypy>=2.4.0",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.45.1",
+    "opentelemetry-exporter-otlp-proto-http>=1.45.1",
+    "opentelemetry-sdk>=1.45.1",
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+    "pytest-cov>=7.1.0",
+    "pytest-timeout>=2.4.0",
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.17.0",
+    "types-jsonschema>=4.26.0.20261006",
+    "types-protobuf>=7.35.1.20260906",
+    "types-pyyaml>=6.0.12.20261122",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W605", "I", "B", "UP", "SIM", "RUF", "PLC2701"]
+preview = true
+explicit-preview-rules = true
+allowed-confusables = ["❯", "–"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/orbit_tui/footer.py" = ["PLC2701"]
+"tests/{test_key_footer,test_conversation_keys,test_trigger_keys}.py" = ["PLC2701"]
+"tests/{telemetry_helpers,serving}.py" = ["PLC2701"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra -n auto --dist worksteal"
+asyncio_mode = "auto"
+timeout = 60
+markers = [
+    "podman: needs a real test Podman; skipped unless ORBIT_PODMAN_TESTS=1, ORBIT_TEST_CONTAINER_HOST and ORBIT_TEST_SCRATCH are set",
+    "podman_userns: starts user-namespaced containers in the test Podman; skipped unless ORBIT_PODMAN_USERNS_TESTS=1 as well as the podman marker's variables are set",
+]
+
+[tool.coverage.run]
+source = ["orbit_tui"]
+branch = true
+core = "sysmon"
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+skip_covered = true
+exclude_also = [
+    'if __name__ == .__main__.:',
+    "if TYPE_CHECKING:",
+    "assert_never\\(",
+]

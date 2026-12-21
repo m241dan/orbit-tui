@@ -1,0 +1,21 @@
+# The checks every change to orbit-tui must pass.
+
+[[verification.steps]]
+name = "Ruff lint"
+command = ["uv", "run", "ruff", "check"]
+
+[[verification.steps]]
+name = "Ruff format"
+command = ["uv", "run", "ruff", "format", "--check"]
+
+[[verification.steps]]
+name = "Type check (mypy)"
+command = ["uv", "run", "mypy"]
+
+[[verification.steps]]
+name = "Code quality (Lizard)"
+command = ["uv", "run", "lizard", "src", "tests", "-w", "-C", "6", "-L", "100"]
+
+[[verification.steps]]
+name = "Unit tests with 100% coverage"
+command = ["uv", "run", "pytest", "--cov", "--cov-fail-under=100"]
