@@ -40,6 +40,7 @@ from tests.agent_fakes import (
     Script,
     ScriptedLauncher,
     agents_for,
+    host_for,
     split_on_habitat_path,
 )
 from tests.connection_helpers import say, taken
@@ -55,16 +56,14 @@ def workspace(
     """The host of the workspace ``name``, at ``/src/<name>``, its id ``name``, read-only if
     another ``owner`` owns it, trying the repository's ``lock``, if given, to take it over, and
     a clone orbit made if ``managed``."""
-    return WorkspaceHost(
-        HostParts(
-            workspace=f"/src/{name}",
-            workspace_id=name,
-            new_id=lambda: f"{name}-1",
-            owner=owner,
-            lock=lock,
-            lock_retry=LOCK_RETRY,
-            managed=managed,
-        )
+    return host_for(
+        workspace=f"/src/{name}",
+        workspace_id=name,
+        new_id=lambda: f"{name}-1",
+        owner=owner,
+        lock=lock,
+        lock_retry=LOCK_RETRY,
+        managed=managed,
     )
 
 
@@ -98,7 +97,7 @@ def agent_workspace(
     the launcher that plays them; its turns' usage is recorded in ``ledger``, if given.
     ``options`` go to :func:`agents_for`, the agents working in the workspace unless they name
     another ``root``, on the habitat path, as :func:`~tests.agent_fakes.session_for`'s do."""
-    given = {"root": f"/src/{name}", **options, "workspace_id": name}
+    given = {"root": f"/src/{name}", **options, "workspace_id": name, "ledger": ledger}
     agent_options, host_options = split_on_habitat_path(given)
     agents, launcher = agents_for(
         *scripts, reviewers=reviewers, tokens=f"{name}-token", **agent_options
@@ -108,7 +107,6 @@ def agent_workspace(
             agents=agents,
             workspace=f"/src/{name}",
             new_id=lambda: f"{name}-1",
-            ledger=ledger,
             **host_options,
         )
     )
@@ -264,6 +262,16 @@ async def welcomed(plane: ControlPlane) -> SessionConnection:
     await say(connection, "hello", HELLO)
     taken(connection)
     return connection
+
+
+def coders_running(plane: ControlPlane) -> int:
+    """How many coders' slots are taken across the workspaces ``plane`` serves."""
+    return plane._coders.taken
+
+
+def checks_running(plane: ControlPlane) -> int:
+    """How many check runs' slots are taken across the workspaces ``plane`` serves."""
+    return plane._checks.taken
 
 
 def ids(catalog: Event) -> list[str]:

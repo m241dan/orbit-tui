@@ -169,9 +169,7 @@ async def test_a_refused_planner_prompt_frees_the_prompt() -> None:
     await shell.cycle_conversations()
     await shell.submit("plan")
     assert shell.marks.title == "Prompt · planner · busy"
-    refused = ErrorOccurred(
-        code=NOT_CONFIGURED, message="Planning needs agents and a planner role."
-    )
+    refused = ErrorOccurred(code=NOT_CONFIGURED, message="Planning needs a planner role.")
     await shell.feed(refused, BusyChanged(busy=False, lane="planner"))
     assert shell.marks.title == "Prompt · planner"
 

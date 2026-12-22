@@ -1,5 +1,4 @@
 import pytest
-from orbit.agent.api import WorkspaceHost
 from orbit.protocol import (
     CODER,
     REVIEWER,
@@ -38,7 +37,7 @@ from orbit_tui.view.common import (
 from orbit_tui.view.tasks import RowNotes, task_label
 from orbit_tui.view.usage import usage_label
 from orbit_tui.widgets import ChatPrompt
-from tests.agent_fakes import frontend
+from tests.agent_fakes import ROLES, frontend, host_for
 from tests.session_apps import with_agents
 from tests.tui_fakes import (
     FakeSession,
@@ -330,7 +329,8 @@ async def test_a_accepts_the_highlighted_draft_and_x_removes_a_task() -> None:
 
 
 async def test_a_planner_less_session_leaves_the_prompt_usable() -> None:
-    app = OrbitApp(frontend(WorkspaceHost()))
+    roles = {name: role for name, role in ROLES.items() if name != "planner"}
+    app = OrbitApp(frontend(host_for(roles=roles)))
     async with app.run_test(size=(120, 30)) as pilot:
         prompt = app.query_one(ChatPrompt)
         await pilot.press("ctrl+t", "i", *"plan", "enter")
