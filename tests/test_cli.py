@@ -1,6 +1,7 @@
 import asyncio
 import os
 import pstats
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -261,7 +262,8 @@ def test_chat_works_in_the_workspace_it_is_given(
     flag: str,
 ) -> None:
     project = tmp_path / "project"
-    (project / ".orbit").mkdir(parents=True)
+    init_repo(project)
+    (project / ".orbit").mkdir()
     (project / ".orbit" / "config.toml").write_text("fix_attempts = 3\nmax_checks = 4\n")
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
@@ -324,18 +326,9 @@ def test_a_workspace_inside_a_git_repository_is_its_top_level(
     assert f"Workspace: {repo.resolve()}" in greeting.notices
 
 
-def test_a_workspace_outside_git_is_used_as_given(
-    launched: list[WorkspaceHost], tmp_path: Path
-) -> None:
-    plain = tmp_path / "plain" / "sub"
-    plain.mkdir(parents=True)
-    result = runner.invoke(app, ["chat", "-C", str(plain)])
-
-    assert result.exit_code == 0
-    [session] = launched
-    assert session.agents is not None and session.agents.tree is None
-    assert session.agents.mounts is None
-    assert session.agents.root == str(plain.resolve())
+def lock_dir(root: Path) -> Path:
+    """Where the repository at ``root`` keeps Orbit's lock."""
+    return root / ".git" / "orbit"
 
 
 def store_in(session: WorkspaceHost) -> WorkspaceStore:
@@ -361,8 +354,7 @@ def test_chat_keeps_sessions_in_the_store_in_the_state_directory(
     [session] = launched
     assert store_in(session)._store.state_dir == state
     assert (state / "orbit.db").exists()
-    # Only the workspace lock is kept in the workspace outside git.
-    assert [p.name for p in (tmp_path / ".orbit").iterdir()] == ["workspace.lock"]
+    assert [p.name for p in lock_dir(tmp_path).iterdir()] == ["workspace.lock"]
     assert store_threads() == []  # The store was closed once the app ended.
 
 
@@ -528,8 +520,7 @@ def test_the_config_directory_option_wins_over_the_environment(
 ) -> None:
     (tmp_path / "start" / "mine").mkdir()
     (tmp_path / "start" / "mine" / "config.toml").write_text("[storage]\ntool_output_kb = 1\n")
-    workspace = tmp_path / "project"
-    workspace.mkdir()
+    workspace = init_repo(tmp_path / "project")
     ids = adds_tasks(LONG)
     # A relative directory is taken from where orbit started, not the workspace.
     result = runner.invoke(app, ["chat", "--config-dir", "mine", "-C", str(workspace)])
@@ -712,7 +703,7 @@ def test_a_database_newer_than_orbit_stops_chat(
 def test_old_sessions_another_orbit_has_open_stop_chat(
     launched: list[WorkspaceHost], state: Path, tmp_path: Path
 ) -> None:
-    sessions = legacy_sessions(tmp_path / ".orbit")
+    sessions = legacy_sessions(lock_dir(tmp_path))
     with held(sessions / "abc.lock"):
         result = runner.invoke(app, ["chat", "-C", str(tmp_path)])
 
@@ -1173,7 +1164,7 @@ def test_chat_labels_its_runs_with_its_own_orbit_id(
     assert result.exit_code == 0
     [session] = launched
     assert session.agents is not None and session.agents.containers is not None
-    lock = Path.cwd() / ".orbit" / "workspace.lock"
+    lock = lock_dir(Path.cwd()) / "workspace.lock"
     orbit_id = name_orbit("chat", str(state), str(lock))
     assert session._run_site is not None
     assert session._run_site.orbit_id == orbit_id
@@ -1196,7 +1187,7 @@ def run_chat_read_only(
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
     monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: FakeBuildRuntime())
     monkeypatch.setattr("orbit.cli.backend.PlaneParts", make)
-    owner = WorkspaceLock(root / ".orbit")
+    owner = WorkspaceLock(lock_dir(root))
     owner.take()
     try:
         assert runner.invoke(app, ["chat", "-C", str(root)]).exit_code == 0
@@ -1217,7 +1208,7 @@ def test_a_read_only_chat_labels_its_runs_with_an_id_no_lock_holder_shares(
     [session] = launched
     assert session.read_only
     assert session.agents is not None and session.agents.containers is not None
-    lock = tmp_path / ".orbit" / "workspace.lock"
+    lock = lock_dir(tmp_path) / "workspace.lock"
     holder = name_orbit("chat", str(tmp_path / "state"), str(lock))
     [parts] = host_parts
     assert session._run_site is not None
@@ -1283,7 +1274,7 @@ def test_chat_binds_the_planners_uploads_unless_theyre_symlinked(
     config_dir.mkdir()
     (config_dir / "config.toml").write_text("")
     root = tmp_path / "project"
-    root.mkdir()
+    init_repo(root)
     lay_out_uploads(root, tmp_path / "outside", layout)
     monkeypatch.chdir(root)
     monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
@@ -1579,10 +1570,14 @@ def test_chat_rereads_the_planners_role_with_the_runtime_given(
 
 
 @pytest.mark.usefixtures("fake_runtime")
-def test_chat_builds_only_the_runtime_its_roles_run_on_with_no_executable_on_its_path(
+def test_chat_builds_only_the_runtime_its_roles_run_on_with_only_git_on_its_path(
     launched: list[WorkspaceHost], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    git_path = shutil.which("git")
+    assert git_path is not None
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "git").symlink_to(git_path)
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
     result = runner.invoke(app, ["chat", "-C", str(tmp_path), "--runtime", "fake"])
 
     assert result.exit_code == 0, result.output
@@ -1943,7 +1938,7 @@ def standings(launched: list[WorkspaceHost]) -> list[Standing]:
 def test_a_chat_on_a_repository_another_orbit_owns_is_read_only_naming_it(
     standings: list[Standing], tmp_path: Path
 ) -> None:
-    owner = WorkspaceLock(tmp_path / ".orbit")
+    owner = WorkspaceLock(lock_dir(tmp_path))
     owner.take()
     try:
         assert runner.invoke(app, ["chat", "-C", str(tmp_path)]).exit_code == 0
@@ -1959,7 +1954,7 @@ def test_a_chat_on_a_repository_another_orbit_owns_leaves_its_parked_events(
     standings: list[Standing], state: Path, tmp_path: Path
 ) -> None:
     path = asyncio.run(park_in_state(state, tmp_path.resolve(), 1))
-    owner = WorkspaceLock(tmp_path / ".orbit")
+    owner = WorkspaceLock(lock_dir(tmp_path))
     owner.take()
     try:
         assert runner.invoke(app, ["chat", "-C", str(tmp_path)]).exit_code == 0
@@ -1978,7 +1973,7 @@ def test_a_chat_owns_a_repository_no_other_orbit_holds_until_it_ends(
     refused: list[WorkspaceOwner | None] = []
 
     async def try_to_take(session: WorkspaceHost) -> None:
-        refused.append(WorkspaceLock(tmp_path / ".orbit").take())
+        refused.append(WorkspaceLock(lock_dir(tmp_path)).take())
 
     LocalApp.during = try_to_take
     assert runner.invoke(app, ["chat", "-C", str(tmp_path)]).exit_code == 0
@@ -1986,7 +1981,7 @@ def test_a_chat_owns_a_repository_no_other_orbit_holds_until_it_ends(
     [session] = launched
     assert not session.read_only
     assert refused == [WorkspaceOwner(pid=os.getpid())]
-    after = WorkspaceLock(tmp_path / ".orbit")
+    after = WorkspaceLock(lock_dir(tmp_path))
     assert after.take() is None
     after.close()
 
@@ -1999,7 +1994,7 @@ def test_a_chat_owns_a_repository_whose_owners_process_ended(
         " from orbit.agent.api import WorkspaceLock;"
         " assert WorkspaceLock(Path(sys.argv[1])).take() is None"
     )
-    subprocess.run([sys.executable, "-c", script, str(tmp_path / ".orbit")], check=True)
+    subprocess.run([sys.executable, "-c", script, str(lock_dir(tmp_path))], check=True)
     assert runner.invoke(app, ["chat", "-C", str(tmp_path)]).exit_code == 0
 
     [standing] = standings
@@ -2010,11 +2005,11 @@ def test_a_chat_owns_a_repository_whose_owners_process_ended(
 def test_a_repository_that_cant_be_locked_stops_chat(
     launched: list[WorkspaceHost], tmp_path: Path
 ) -> None:
-    (tmp_path / ".orbit").write_text("a file, not orbit's directory")
+    lock_dir(tmp_path).write_text("a file, not orbit's directory")
     result = runner.invoke(app, ["chat", "-C", str(tmp_path)])
 
     assert result.exit_code == 2
-    assert f"Couldn't lock the repository with {tmp_path / '.orbit' / 'workspace.lock'}" in (
+    assert f"Couldn't lock the repository with {lock_dir(tmp_path) / 'workspace.lock'}" in (
         result.output
     )
     assert launched == []
@@ -2032,12 +2027,12 @@ def test_the_in_process_setup_holds_the_workspace_lock_while_its_block_runs(
     directories: Directories,
 ) -> None:
     with run_in_process(FLAGS, directories, pick_session=True, make=open_backend) as in_process:
-        assert WorkspaceLock(directories.root / ".orbit").take() == WorkspaceOwner(pid=os.getpid())
+        assert WorkspaceLock(lock_dir(directories.root)).take() == WorkspaceOwner(pid=os.getpid())
         assert in_process.owner is None
         registry = WorkspaceRegistry(in_process.store)
         found = asyncio.run(registry.find_or_register(str(directories.root))).workspace_id
         served = asyncio.run(registry.served())
-    after = WorkspaceLock(directories.root / ".orbit")
+    after = WorkspaceLock(lock_dir(directories.root))
     assert after.take() is None
     after.close()
     assert in_process.workspace_id == found and served == []
@@ -2060,7 +2055,7 @@ def test_the_in_process_setup_lets_the_lock_go_and_closes_the_store_when_its_blo
         run_in_process(FLAGS, directories, pick_session=True, make=open_backend) as in_process,
     ):
         raise RuntimeError("broken")
-    after = WorkspaceLock(directories.root / ".orbit")
+    after = WorkspaceLock(lock_dir(directories.root))
     assert after.take() is None
     after.close()
     assert in_process.store._closed

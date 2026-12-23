@@ -49,6 +49,7 @@ from orbit.agent.application.ports import (
     ContainerScan,
     EventLog,
     Fallback,
+    Fingerprint,
     HabitatRuntime,
     HostFailed,
     LockLeft,
@@ -1119,10 +1120,10 @@ def python_step(code: str, name: str = "check") -> VerificationStep:
 class FakeWorkspace:
     """Reports ``states`` in turn as the working tree's state."""
 
-    def __init__(self, *states: object) -> None:
+    def __init__(self, *states: Fingerprint) -> None:
         self.states = list(states)
 
-    async def __call__(self, root: str) -> object:
+    async def __call__(self, root: str) -> Fingerprint:
         return self.states.pop(0)
 
 
@@ -1655,6 +1656,7 @@ def work_parts_for(work: WorkLane, tasks: Tasks, desk: AgentDesk, **given: Any) 
         "name": WORK_LANE,
         "outages": Outages(),
         "waits": waits_for(),
+        "note_run": lambda: None,
     }
     return WorkParts(work, tasks=tasks, desk=desk, **{**made, **given})
 
