@@ -6,15 +6,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from orbit.agent.api import (
-    RUNNERS,
-    AgentLauncher,
-    ClaudeCliRunner,
-    KiroAcpRunner,
-    Role,
-    RunnerWiring,
-)
+from orbit.agent.api import RUNNERS, AgentLauncher, Role, RunnerWiring
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
+from orbit.agent.external.claude_cli import ClaudeCliRunner
+from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.runtimes import (
     describe_runtimes,
     list_full_model_ids,

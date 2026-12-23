@@ -20,14 +20,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast, get_args
 from weakref import WeakKeyDictionary
 
-from orbit.agent.api import (
-    Agents,
-    ControlPlane,
-    PlaneParts,
-    Verification,
-    VerificationStep,
-    WorkspaceHost,
-)
+from orbit.agent.api import Agents, ControlPlane, PlaneParts, Verification, WorkspaceHost
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import SessionConnection
@@ -151,6 +144,7 @@ from orbit.agent.domain.verification import (
     StepFailed,
     StepOutcome,
     StepPassed,
+    VerificationStep,
 )
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers

@@ -18,7 +18,6 @@ from orbit import __version__
 from orbit.agent.api import (
     AddressingRuntime,
     CheckoutCoderTree,
-    ClaudeCliRunner,
     ConfigError,
     ControlPlane,
     CredentialsFile,
@@ -29,22 +28,17 @@ from orbit.agent.api import (
     HostParts,
     HttpConnector,
     LayeredCredentials,
-    Limits,
     McpHost,
     PlaneParts,
     Role,
     RunMounts,
-    Setup,
     StdioConnector,
     TransportConnector,
     UsageApi,
     Verification,
-    VerificationStep,
     WorkspaceHost,
     WorkspaceLock,
     WorkspaceOwner,
-    WorkspaceRegistry,
-    WorkspaceStore,
     file_names,
     list_changed_paths,
     read_planner_depths,
@@ -58,6 +52,8 @@ from orbit.agent.application.ports import (
     UsageSource,
 )
 from orbit.agent.application.run_mounts import MountSite
+from orbit.agent.domain.agent_task import Limits
+from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount, name_orbit
 from orbit.agent.domain.egress import MCP_PATH, REFUSED_PATH, EgressList
 from orbit.agent.domain.habitat_settings import HabitatConfig, word_no_runner
@@ -68,12 +64,15 @@ from orbit.agent.domain.reviews import ReviewLimits
 from orbit.agent.domain.sessions import SessionRecord, Unreadable, default_name
 from orbit.agent.domain.skills import SkillMapping
 from orbit.agent.domain.usage import UsageUnavailable
-from orbit.agent.domain.verification import CheckSet
+from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.agent.external.checks import build_step_runner
+from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.container_spawner import ContainerSpawner
 from orbit.agent.external.machine import read_machine
 from orbit.agent.external.runner_client import RunnerClient
 from orbit.agent.external.sqlite_schema import MIGRATIONS
+from orbit.agent.external.sqlite_store import WorkspaceStore
+from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.cli.backend import Backend, Directories, open_backend, run_in_process
 from orbit.cli.errors import exit_on, read_configured
 from orbit.cli.runtimes import build_runtimes
@@ -210,10 +209,12 @@ def launched(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[WorkspaceH
 
 @pytest.fixture(autouse=True)
 def restore_cwd(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Each test starts in an empty directory, so chat never imports the sessions of the
-    repository the tests run in."""
+    """Each test starts in an empty repository of its own, as Orbit serves repositories alone, so
+    chat never imports the sessions of the repository the tests run in."""
     start = tmp_path / "start"
     start.mkdir()
+    for repository in (tmp_path, start):
+        subprocess.run(["git", "init", "-q"], cwd=repository, check=True)
     monkeypatch.chdir(start)
 
 

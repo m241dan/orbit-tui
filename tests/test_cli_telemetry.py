@@ -3,13 +3,15 @@ or a TUI joining a control plane its own, and stops."""
 
 import io
 import logging
+import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
-from orbit.agent.api import ClaudeCliRunner, ControlPlane, WorkspaceHost
+from orbit.agent.api import ControlPlane, WorkspaceHost
+from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.protocol import RunTasks
 from orbit.telemetry import Off
 from orbit.telemetry.gauges import OtelGauges
@@ -27,10 +29,11 @@ runner = CliRunner()
 
 @pytest.fixture(autouse=True)
 def workspace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
-    """The workspace chat runs in, the current directory, put back afterwards."""
+    """The repository chat runs in, the current directory, put back afterwards."""
     monkeypatch.chdir(Path.cwd())
     path = tmp_path / "project"
     path.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=path, check=True)
     monkeypatch.chdir(path)
     yield path
 

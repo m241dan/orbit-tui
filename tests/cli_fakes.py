@@ -11,12 +11,13 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
-from orbit.agent.api import ClaudeCliRunner, ControlPlane, HostParts, WorkspaceHost
+from orbit.agent.api import ControlPlane, HostParts, WorkspaceHost
 from orbit.agent.application.ports import AgentLaunch, ContainerPlace, Spawner, UsageSource
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.runtimes import CLAUDE, RUNTIME_NAMES, FullIdRule, RuntimeDescription
 from orbit.agent.domain.server import ServerSettings
+from orbit.agent.external.claude_cli import ClaudeCliRunner
 from orbit.agent.external.runtimes import RUNNERS
 from orbit.execution.threads import ThreadedSession
 from orbit.protocol import PROTOCOL_VERSION, CommandEnvelope, EventEnvelope, Hello, Settings

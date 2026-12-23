@@ -9,7 +9,6 @@ from orbit.agent.api import (
     CloneFailed,
     ControlPlane,
     HostParts,
-    PathKind,
     WorkspaceHost,
     WorkspaceOwner,
     WorkspaceUnavailable,
@@ -18,7 +17,7 @@ from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.ports import RepositoryLock, UsageLedger
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.purging import Purged, PurgeLosses
-from orbit.agent.domain.workspaces import RegisteredWorkspace
+from orbit.agent.domain.workspaces import PathKind, RegisteredWorkspace
 from orbit.protocol import (
     INTERNAL,
     INVALID,
