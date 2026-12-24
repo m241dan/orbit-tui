@@ -400,7 +400,7 @@ async def logged_task_count(session: WorkspaceHost) -> int | None:
 
 
 async def log_of(state: Path, workspace: Path, session_id: str) -> tuple[list[str], bool]:
-    """The prompts on the latest task list the session ``session_id`` logged in the store in
+    """The prompts on the latest task list, none if there is none, the session ``session_id`` logged in the store in
     ``state`` for ``workspace``, and whether its log was trimmed."""
     store = await open_view(state, workspace)
     try:
@@ -408,7 +408,8 @@ async def log_of(state: Path, workspace: Path, session_id: str) -> tuple[list[st
         trimmed = await store.trimmed(session_id)
     finally:
         await store.close()
-    tasks = [e for e in events if isinstance(e, TasksChanged)][-1].tasks
+    lists = [e.tasks for e in events if isinstance(e, TasksChanged)]
+    tasks = lists[-1] if lists else ()
     return [task.task.prompt for task in tasks], trimmed
 
 
@@ -502,13 +503,13 @@ def test_chat_trims_the_log_as_the_storage_settings_in_the_config_directory_say(
 ) -> None:
     config_dir.mkdir()
     (config_dir / "config.toml").write_text("[storage]\ntool_output_kb = 0\nsession_log_mb = 1\n")
-    big = "x" * 600_000  # The log keeps each task once, and the second takes it over 1 MB.
+    big = "x" * 600_000  # The second list, of both, is over 1 MB by itself.
     ids = adds_tasks(big, big)
     assert runner.invoke(app, ["chat"]).exit_code == 0
 
     [session_id] = ids
     prompts, trimmed = asyncio.run(log_of(state, (tmp_path / "start").resolve(), session_id))
-    assert prompts == [big, big]
+    assert prompts == []
     assert trimmed
 
 
