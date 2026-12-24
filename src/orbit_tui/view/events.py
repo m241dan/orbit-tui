@@ -45,6 +45,7 @@ from orbit.protocol import (
     TaskChanged,
     TaskMerged,
     TasksChanged,
+    TaskShown,
     TaskStarted,
     ToolCallDecided,
     ToolCallFinished,
@@ -109,10 +110,11 @@ StateEvent = (
     | HabitatChanged
     | HabitatProgress
     | PairEvent
+    | TaskShown
 )
 """Snapshots of backend state, or a decision it waits for, the reports asked for, and the
-workspace's habitat and its build's progress and its pairs of tasks, which the TUI doesn't show
-yet."""
+workspace's habitat and its build's progress, its pairs of tasks and a task asked for whole, which
+the TUI doesn't show yet."""
 
 TurnEvent = (
     TurnStarted

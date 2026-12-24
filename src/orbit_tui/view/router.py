@@ -49,6 +49,7 @@ from orbit.protocol import (
     StepState,
     TaskChanged,
     TasksChanged,
+    TaskShown,
     TaskState,
     ToolCallDecided,
     ToolCallHeld,
@@ -496,6 +497,7 @@ class EventRouter:
                 | PairChanged()
                 | ContractChanged()
                 | PeerMessageSent()
+                | TaskShown()
             ):
                 self._follow_stream(event)
             case _:
@@ -526,14 +528,16 @@ class EventRouter:
         | ApprovalEvent
         | HabitatChanged
         | HabitatProgress
-        | PairEvent,
+        | PairEvent
+        | TaskShown,
     ) -> None:
         """Show the agents running across workspaces and the batches the server keeps in the
         workspace picker, the server's directories in its explorer, the reports asked for in
         their list, and the consultations and the agents' calls held for approval in their
         modal, and tell the user a batch finished, with a toast and the bell, whatever session
         is viewed; nothing shows what turns cost across them, nor the workspace's habitat
-        and its build's progress, nor its pairs of tasks yet."""
+        and its build's progress, nor its pairs of tasks, nor a task
+        shown whole yet."""
         if isinstance(event, AgentsChanged | DirectoryListing | BatchChange):
             self._follow_control_plane(event)
         elif isinstance(event, ReportsListed | ReportShown):

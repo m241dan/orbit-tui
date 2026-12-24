@@ -39,6 +39,9 @@ from orbit.protocol import (
     ReportSummary,
     SessionStateChanged,
     StepState,
+    TaskShown,
+    TaskSpec,
+    TaskState,
     ToolCallDecided,
     ToolCallHeld,
     TriggerEntry,
@@ -247,6 +250,11 @@ def test_the_habitat_reaches_nothing_but_what_every_event_does() -> None:
 def test_the_habitats_progress_reaches_nothing_but_what_every_event_does() -> None:
     progress = HabitatProgress(workspace_id="w1", phase="prove", line="12 passed")
     assert routed(progress) == TRACKED
+
+
+def test_a_task_shown_whole_reaches_nothing_but_what_every_event_does() -> None:
+    shown = TaskShown(session="s1", task=TaskState(id="1", task=TaskSpec(prompt="Add a flag")))
+    assert routed(shown) == TRACKED
 
 
 @pytest.mark.parametrize(
