@@ -502,7 +502,7 @@ def test_chat_trims_the_log_as_the_storage_settings_in_the_config_directory_say(
 ) -> None:
     config_dir.mkdir()
     (config_dir / "config.toml").write_text("[storage]\ntool_output_kb = 0\nsession_log_mb = 1\n")
-    big = "x" * 400_000  # The second task list logs both, taking the log over 1 MB.
+    big = "x" * 600_000  # The log keeps each task once, and the second takes it over 1 MB.
     ids = adds_tasks(big, big)
     assert runner.invoke(app, ["chat"]).exit_code == 0
 
