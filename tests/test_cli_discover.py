@@ -73,7 +73,7 @@ def project(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Path]:
 @pytest.fixture
 def plane(monkeypatch: pytest.MonkeyPatch) -> Plane:
     fake = Plane()
-    monkeypatch.setattr("orbit.cli.joining.accepts", fake.accepts)
+    monkeypatch.setattr("orbit.cli.finding.accepts", fake.accepts)
     return fake
 
 

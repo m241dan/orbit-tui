@@ -24,17 +24,17 @@ from orbit.agent.api import Agents, ControlPlane, PlaneParts, Verification, Work
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import SessionConnection
-from orbit.agent.application.container_memory import UNLIMITED
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
+from orbit.agent.application.habitat_parts import HabitatParts, LockHold, build_habitat_parts
 from orbit.agent.application.habitat_waits import HabitatWaits, WaitParts
 from orbit.agent.application.handshake import Handshake, HostGreeting
 from orbit.agent.application.lane_runner import LaneRunner, Lanes
 from orbit.agent.application.lanes import OPEN_GATE, Background
 from orbit.agent.application.log_writer import Failed, Overflow
-from orbit.agent.application.memory_gate import MemoryGate, MemorySeat
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outbox import Outbox
 from orbit.agent.application.page_fetching import PageFetching
@@ -49,7 +49,6 @@ from orbit.agent.application.ports import (
     ContainerScan,
     EventLog,
     Fallback,
-    Fingerprint,
     HabitatRuntime,
     HostFailed,
     LockLeft,
@@ -72,7 +71,7 @@ from orbit.agent.application.ports import (
     ToolListing,
     TreeFailed,
     UsageSource,
-    Workspace,
+    WriteTree,
 )
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.review_count import ReviewCount
@@ -107,6 +106,7 @@ from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.page_fetching import FetchedPage
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.replay import (
     LogBounds,
     LogPage,
@@ -135,6 +135,7 @@ from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.tools import name_orbit_tools
+from orbit.agent.domain.trees import WrittenTree
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop, claude_failure
@@ -316,6 +317,11 @@ URL = "http://127.0.0.1:8123/mcp"
 """Where :class:`FakeHost` serves: on a port of its own, as orbit's MCP host does, so a gateway
 can relay to it."""
 
+ROOMY_HABITAT: HabitatParts = build_habitat_parts(LocalRuntime(), RegistryPlan(), LockHold.READ)
+"""Habitat parts reading a capacity no test reaches, and neither pruning nor setting registries."""
+
+PLANE_PARTS = PlaneParts(habitat=ROOMY_HABITAT)
+
 Call = Callable[..., Awaitable[Reply]]
 Script = Callable[[Call], Awaitable[TurnEndReason]]
 
@@ -390,9 +396,7 @@ class FailingHost(FakeHost):
         return await super().start(handler, lister, is_issued)
 
 
-UNBOUND = (
-    "Orbit's MCP server couldn't listen on 192.0.2.1: [Errno 99] Cannot assign requested address"
-)
+UNBOUND = "Orbit's MCP server: Can't listen on 192.0.2.1: Cannot assign requested address"
 """Why :class:`UnboundHost` can't start."""
 
 
@@ -1117,13 +1121,13 @@ def python_step(code: str, name: str = "check") -> VerificationStep:
     return VerificationStep(name=name, command=(sys.executable, "-c", code))
 
 
-class FakeWorkspace:
+class FakeWriteTree:
     """Reports ``states`` in turn as the working tree's state."""
 
-    def __init__(self, *states: Fingerprint) -> None:
+    def __init__(self, *states: WrittenTree) -> None:
         self.states = list(states)
 
-    async def __call__(self, root: str) -> Fingerprint:
+    async def __call__(self, root: str) -> WrittenTree:
         return self.states.pop(0)
 
 
@@ -1352,18 +1356,18 @@ class Checking:
 def checking(
     task_checks: tuple[VerificationStep, ...],
     run_step: StepRunner,
-    workspace: Workspace | None = None,
+    write_tree: WriteTree | None = None,
     fallback_fixes: int = MAX_FALLBACK_FIXES,
 ) -> Checking:
-    """The ``task_checks``, run through ``run_step``, telling changes by ``workspace`` and
+    """The ``task_checks``, run through ``run_step``, telling changes by ``write_tree`` and
     queuing ``fallback_fixes`` fixes for each step."""
-    return Checking(task_checks, Verification(run_step, workspace, fallback_fixes))
+    return Checking(task_checks, Verification(run_step, write_tree, fallback_fixes))
 
 
 def verified(
-    steps: Steps, workspace: FakeWorkspace | None = None, fallback_fixes: int = 3
+    steps: Steps, write_tree: FakeWriteTree | None = None, fallback_fixes: int = 3
 ) -> Checking:
-    return checking((STEP,), steps, workspace, fallback_fixes)
+    return checking((STEP,), steps, write_tree, fallback_fixes)
 
 
 LOCK_RETRY = timedelta(milliseconds=10)
@@ -1615,9 +1619,9 @@ def beside_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> Beside:
     ``given``, by :class:`Beside`'s fields, and for the rest no review lane, sets, holds or
     rebuilds, the open gate, an uncapped line for coders, untraced tasks, record moves that
     find no file, every role in the work lane and none disabled, fresh outages, the desk's
-    agents' triggers kicking no lane, a save that saves nothing, memory always free, a wait
+    agents' triggers kicking no lane, a save that saves nothing, a wait
     for the habitat as :func:`waits_for` makes it, and every role ready."""
-    slots, gate = CoderSlots(), MemoryGate()
+    slots = CoderSlots()
     made: dict[str, Any] = {
         "review": None,
         "gate": OPEN_GATE,
@@ -1633,7 +1637,6 @@ def beside_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> Beside:
         "sets": None,
         "holds": None,
         "save": unchanged,
-        "memory": MemorySeat(lambda: gate, WORKSPACE, lambda: "session-1", lambda: UNLIMITED),
         "habitats": None,
         "waits": waits_for(),
         "ready": lambda role: True,
@@ -1689,7 +1692,7 @@ def build_desk(
     agents, launcher = agents_for(*scripts, **leave_out(given, DESK_OPTIONS))
     desk = AgentDesk(agents, publish, workspace_id=WORKSPACE, **pick(given, DESK_PARTS))
     desk.habitat_record = given.get("habitat_record") or keep_record(given["tree"])
-    desk.run_site = RunSite(runtime)
+    desk.run_site = RunSite(runtime, addresses=RunAddresses())
     return desk, launcher
 
 
@@ -1733,6 +1736,7 @@ HOST_STAND_INS: Mapping[str, Callable[[], Any]] = {
     "recover": lambda: find_nothing_parked,
     "telemetry": NoTelemetry,
     "schedule_clock": ScheduleClock,
+    "run_addresses": RunAddresses,
 }
 """What makes each part every host has that a test's options leave out, but its store, by the
 part's name: a stand-in of the test's own, or the value orbit starts with."""
@@ -2219,7 +2223,7 @@ def served(
 ) -> ControlPlane:
     """A control plane around ``host``, fetching usage from ``usage``, if given, with the
     ``parts`` given, if any, which the helpers here drive ``host`` through from now on."""
-    _PLANES[host] = ControlPlane([host], usage, parts=parts or PlaneParts())
+    _PLANES[host] = ControlPlane([host], usage, parts=parts or PLANE_PARTS)
     return _PLANES[host]
 
 
@@ -2882,6 +2886,10 @@ def local_step_images(workspace_id: str = WORKSPACE) -> StepImages:
     :data:`~tests.local_runtime.LOCAL_SLICE_ID`, a run's own checkout only a name."""
     record = prove_habitat(workspace_id, None, ("Dockerfile",))
     site = ContainerSite(
-        RunSite(LocalRuntime()), workspace_id, LOCAL_MIRROR, lambda: record, FakeCheckouts()
+        RunSite(LocalRuntime(), addresses=RunAddresses()),
+        workspace_id,
+        LOCAL_MIRROR,
+        lambda: record,
+        FakeCheckouts(),
     )
     return StepImages(site)

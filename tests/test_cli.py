@@ -17,7 +17,6 @@ import pytest
 import typer
 from orbit import __version__
 from orbit.agent.api import (
-    AddressingRuntime,
     CheckoutCoderTree,
     ConfigError,
     ControlPlane,
@@ -117,8 +116,6 @@ from tests.local_runtime import LocalRuntime
 from tests.store_views import (
     SAVED,
     WHEN,
-    held,
-    legacy_sessions,
     logged,
     open_view,
     park_in_state,
@@ -616,23 +613,6 @@ def test_an_invalid_habitat_setting_stops_chat_naming_the_file_and_the_key(
     assert launched == []
 
 
-def test_chat_imports_an_older_orbits_session_files(
-    greetings: list[Greeted], repo: Path, state: Path
-) -> None:
-    legacy_sessions(repo / ".git" / "orbit")
-    # Without verification steps, nothing queued as it opens saves the new session too.
-    assert runner.invoke(app, ["chat", "-C", str(repo)]).exit_code == 0
-
-    assert asyncio.run(stored_ids(state, repo)) == ["abc"]
-    assert (repo / ".git" / "orbit" / "sessions.imported" / "abc.json").exists()
-    assert not (repo / ".git" / "orbit" / "sessions").exists()
-    [greeting] = greetings
-    assert greeting.notices[-1:] == [
-        "Imported 1 saved session from .git/orbit/sessions; the old folder is now"
-        " sessions.imported."
-    ]
-
-
 @dataclass(frozen=True)
 class Order:
     """Where the Snapshot and each notice came in what a chat's session published first."""
@@ -698,21 +678,6 @@ def test_a_database_newer_than_orbit_stops_chat(
     assert f"has schema version 99, newer than this orbit's {len(MIGRATIONS)}" in result.output
     assert launched == []
     assert store_threads() == []
-
-
-def test_old_sessions_another_orbit_has_open_stop_chat(
-    launched: list[WorkspaceHost], state: Path, tmp_path: Path
-) -> None:
-    sessions = legacy_sessions(lock_dir(tmp_path))
-    with held(sessions / "abc.lock"):
-        result = runner.invoke(app, ["chat", "-C", str(tmp_path)])
-
-    assert result.exit_code == 2
-    assert "an orbit still has a session there open" in result.output
-    assert launched == []
-    assert store_threads() == []
-    assert (sessions / "abc.json").exists()
-    assert asyncio.run(stored_ids(state, tmp_path)) == []
 
 
 def test_two_orbits_with_one_state_directory_cant_open_one_session_at_once(
@@ -1213,8 +1178,8 @@ def test_a_read_only_chat_labels_its_runs_with_an_id_no_lock_holder_shares(
     [parts] = host_parts
     assert session._run_site is not None
     assert session._run_site.orbit_id == parts.orbit_id == plane.orbit_id != holder
-    assert plane.prune_containers is None
-    assert plane.configure_registries is None
+    assert plane.habitat.prune_containers is None
+    assert plane.habitat.configure_registries is None
 
 
 def test_two_read_only_chats_label_their_runs_with_ids_of_their_own(
@@ -2129,11 +2094,10 @@ def test_chat_starts_processes_through_the_configured_runner(
     [step_spawner, runtimes_spawner] = spawners
     assert step_spawner is runtimes_spawner
     assert isinstance(step_spawner, ContainerSpawner)
-    assert isinstance(step_spawner.runtime, AddressingRuntime)
-    assert step_spawner.runtime._runtime is runtime
+    assert step_spawner.runtime is runtime
     assert sockets == [Path("/tmp/orbit-test/runner.sock")]
     [parts] = host_parts
-    assert parts.habitat_runtime is step_spawner.runtime
+    assert parts.habitat_runtime is runtime
 
 
 def test_chat_in_a_git_repository_builds_the_habitat_in_checkouts_of_the_mirror(

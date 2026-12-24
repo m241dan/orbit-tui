@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from orbit.agent.domain.sessions import SessionRecord, record_json
+from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.external.sqlite_store import THREAD_PREFIX, SqliteStore, WorkspaceStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.protocol import EventEnvelope, Notice, encode
@@ -127,14 +127,6 @@ def record(session_id: str = "abc", name: str = "Oct 17 14:30") -> SessionRecord
 
 
 SAVED = record(name="auth rework")
-
-
-def legacy_sessions(orbit_dir: Path) -> Path:
-    """An older orbit's sessions folder in the orbit directory ``orbit_dir``, holding ``SAVED``."""
-    sessions = orbit_dir / "sessions"
-    sessions.mkdir(parents=True)
-    (sessions / "abc.json").write_text(record_json(SAVED))
-    return sessions
 
 
 @contextmanager

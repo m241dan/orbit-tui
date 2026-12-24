@@ -4,7 +4,7 @@ import asyncio
 import os
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -12,18 +12,15 @@ import typer
 from orbit.agent.api import read_user_config, resolve_config_dir, resolve_state_dir
 from orbit.cli.backend import Backend, Directories, open_backend, resolve_workspace, run_in_process
 from orbit.cli.errors import exit_on, read_configured
-from orbit.cli.joining import (
-    LOCAL_ERRORS,
-    ClientFiles,
-    Discovered,
-    Joining,
-    discover_control_plane,
+from orbit.cli.finding import (
+    FoundControlPlane,
+    LocalCertMissing,
+    find_accepting_control_plane,
+    find_named_control_plane,
     is_option_given,
-    joined_client,
-    joining_for,
-    named_target,
     refuse_state_dir,
 )
+from orbit.cli.joining import ClientFiles, open_session, resolve_client_files
 from orbit.cli.options import (
     SERVE_FLAGS,
     CaOption,
@@ -48,7 +45,14 @@ from orbit.cli.options import (
 )
 from orbit.cli.runtimes import given_runtime
 from orbit.cli.telemetry import find_agent_collector, load_telemetry_settings, run_telemetry
-from orbit.client import HandshakeRefused, TokenRejected, messages
+from orbit.client import (
+    CaUnreadable,
+    ClientCertUnusable,
+    HandshakeRefused,
+    TokenRejected,
+    TokenUnreadable,
+    messages,
+)
 from orbit.execution.threads import ThreadedSession
 from orbit.profiling import profiled
 from orbit.protocol import CommandEnvelope, EventEnvelope, NewSession
@@ -57,6 +61,17 @@ from orbit.telemetry import TelemetryRun, TelemetrySettings
 from orbit.tracing import Telemetry
 
 from orbit_tui import Opening, OrbitApp
+
+
+@dataclass(frozen=True)
+class _Joining:
+    """The control plane at ``url`` a chat joins, showing it ``files`` and opening as ``opening``
+    says; ``where`` says where the flags that configure a control plane belong instead."""
+
+    url: str
+    files: ClientFiles
+    opening: Opening
+    where: str
 
 
 def chat(
@@ -103,24 +118,23 @@ def chat(
     refuse_console(user_config)
     given = ClientFiles(token_file, ca, cert, key)
     flags = Backend(model, tools, web, review, usage, new, name, given_runtime(runtime))
-    target = named_target(connect, remote, user_config, given)
+    target = find_named_control_plane(connect, remote, user_config, given)
     state_dir = resolve_state_dir(state, os.environ)
     run = TelemetryRun("orbit-chat", user_config, state_dir, os.environ)
     if target is not None:
         _refuse_local(local, target.flag)
         refuse_state_dir(ctx, target.flag)
-        joining = joining_for(ctx, target.files, user_config, _opening(flags))
+        files = resolve_client_files(target.files, user_config)
+        opening = _opening(flags, _repository_for(target.url, workspace))
         where = f"not orbit-tui chat {target.flag}"
-        repository = _repository_for(target.url, workspace)
-        _join(replace(joining, repository=repository), target.url, where, run)
+        _join(ctx, _Joining(target.url, files, opening, where), run)
         return
     root = resolve_workspace(workspace)
     found = None if local else _discovered(state_dir, given, user_config)
     if found is not None:
-        joining = joining_for(ctx, found.files, user_config, _opening(flags))
-        joining = replace(joining, repository=str(root))
+        files = resolve_client_files(found.files, user_config)
         where = f"which runs at {found.url}; or pass --local to run one here"
-        _join(joining, found.url, where, run)
+        _join(ctx, _Joining(found.url, files, _opening(flags, str(root)), where), run)
         return
     _refuse_client_files(
         given, "--local runs one here" if local else "no orbit serve was found here"
@@ -154,9 +168,11 @@ def _repository_for(url: str, workspace: Path) -> str | None:
     return str(resolve_workspace(workspace)) if on_this_machine(url) else None
 
 
-def _opening(flags: Backend) -> NewSession | None:
-    """The new session the backend ``flags`` ask a joining chat to open, if any."""
-    return NewSession(name=flags.name) if _is_fresh(flags) else None
+def _opening(flags: Backend, repository: str | None) -> Opening:
+    """How a joining chat opens: on the new session the backend ``flags`` ask for, or else the
+    session picker, offering ``repository`` in the workspace picker."""
+    asked = NewSession(name=flags.name) if _is_fresh(flags) else None
+    return Opening(asked, asked is None, repository)
 
 
 def _refuse_client_files(given: ClientFiles, reason: str) -> None:
@@ -187,34 +203,34 @@ def _refuse_local(local: bool, flag: str) -> None:
         raise typer.Exit(2)
 
 
-def _join(joining: Joining, url: str, where: str, run: TelemetryRun) -> None:
-    """Run the TUI over the control plane at ``url``, as ``joining`` says, tracing its actions
-    with the telemetry the user config here asks for, for orbit running as ``run`` says, then
-    flush and stop it.
+def _join(ctx: typer.Context, joining: _Joining, run: TelemetryRun) -> None:
+    """Run the TUI over the control plane ``joining`` names, tracing its actions with the
+    telemetry the user config here asks for, for orbit running as ``run`` says, then flush and
+    stop it.
 
     Exits with status 2 if a flag that configures the control plane was given, saying it
-    belongs on orbit serve, ``where`` saying which, or the telemetry configured can't start.
+    belongs on orbit serve, or the telemetry configured can't start.
     """
-    _refuse_serve_flags(joining.ctx, where)
+    _refuse_serve_flags(ctx, joining.where)
     # The frontend user's own: the control plane's collector may be out of its reach.
     with run_telemetry(run) as telemetry:
-        _launch(_connected_app(url, joining, telemetry), None)
+        _launch(_connected_app(joining, telemetry), None)
 
 
-def _discovered(state: Path, given: ClientFiles, config_dir: Path) -> Discovered | None:
-    """What :func:`discover_control_plane` finds, shown the files ``given``; a control plane
+def _discovered(state: Path, given: ClientFiles, config_dir: Path) -> FoundControlPlane | None:
+    """What :func:`find_accepting_control_plane` finds, shown the files ``given``; a control plane
     found is never bypassed.
 
     Exits with status 2 if the token, the user config, the CA or the client certificate can't
     be used, the control plane turns the token away, or refuses the handshake.
     """
-    refused = messages.LOCAL_TOKEN_REFUSED.format(path=given.token_path(config_dir))
+    refused = messages.LOCAL_TOKEN_REFUSED.format(path=given.find_token_path(config_dir))
     with (
         exit_on(TokenRejected, message=lambda _: refused),
         exit_on(HandshakeRefused, message=_offering_local),
-        exit_on(*LOCAL_ERRORS),
+        exit_on(TokenUnreadable, LocalCertMissing, CaUnreadable, ClientCertUnusable),
     ):
-        return read_configured(lambda: discover_control_plane(state, given, config_dir))
+        return read_configured(lambda: find_accepting_control_plane(state, given, config_dir))
 
 
 def _offering_local(refusal: HandshakeRefused) -> str:
@@ -236,16 +252,14 @@ def _refuse_serve_flags(ctx: typer.Context, where: str) -> None:
         raise typer.Exit(2)
 
 
-def _connected_app(url: str, joining: Joining, telemetry: Telemetry) -> OrbitApp:
-    """The TUI over the control plane at ``url``, joined as ``joining`` says, tracing its
-    actions with ``telemetry``.
+def _connected_app(joining: _Joining, telemetry: Telemetry) -> OrbitApp:
+    """The TUI over the control plane ``joining`` names, tracing its actions with ``telemetry``.
 
-    Exits with status 2 if ``url`` is a ws:// one beyond loopback, or the token, the CA or the
+    Exits with status 2 if its URL is a ws:// one beyond loopback, or the token, the CA or the
     client certificate can't be read.
     """
-    client = joined_client(url, joining)
-    opening = Opening(joining.opening, joining.opening is None, joining.repository)
-    return OrbitApp(client, client, opening, telemetry=telemetry)
+    client = open_session(joining.url, joining.files)
+    return OrbitApp(client, client, joining.opening, telemetry=telemetry)
 
 
 def _thread_context(profile: Path | None) -> Callable[[], AbstractContextManager[None]] | None:

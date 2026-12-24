@@ -10,6 +10,7 @@ from orbit.cli.backend import Backend, UserConfig, build_habitat_runtime
 from orbit.cli.served import _workspaces
 from orbit.protocol import Event
 
+from tests.agent_fakes import PLANE_PARTS
 from tests.connection_helpers import taken
 from tests.plane_fakes import payloads
 from tests.waiting import eventually
@@ -29,7 +30,9 @@ def serving(
     """A control plane serving no workspace yet, cloning into ``clones``, its workspaces' hosts
     made as ``flags`` ask over the ``user`` config."""
     runtime = build_habitat_runtime(user.habitats)
-    return ControlPlane(workspaces=_workspaces(stack, flags, store, user, runtime, clones))
+    return ControlPlane(
+        workspaces=_workspaces(stack, flags, store, user, runtime, clones), parts=PLANE_PARTS
+    )
 
 
 async def until(connection: SessionConnection, kind: type[Event]) -> list[Event]:
