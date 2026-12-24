@@ -400,8 +400,8 @@ async def logged_task_count(session: WorkspaceHost) -> int | None:
 
 
 async def log_of(state: Path, workspace: Path, session_id: str) -> tuple[list[str], bool]:
-    """The prompts on the latest task list, none if there is none, the session ``session_id`` logged in the store in
-    ``state`` for ``workspace``, and whether its log was trimmed."""
+    """The prompts on the latest task list the session ``session_id`` logged in the store in
+    ``state`` for ``workspace``, none when it holds no list, and whether its log was trimmed."""
     store = await open_view(state, workspace)
     try:
         events = [e.payload for e in await store.after(session_id, 0)]
