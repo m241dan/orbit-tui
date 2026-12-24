@@ -394,7 +394,7 @@ async def logged_tasks(session: WorkspaceHost, count: int) -> None:
 async def logged_task_count(session: WorkspaceHost) -> int | None:
     """How many tasks the latest task list the session logged in its store holds; ``None``
     before it logged one."""
-    events = await store_in(session).recent(session.saved_session.id, 100)
+    events = await store_in(session).after(session.saved_session.id, 0)
     lists = [len(e.payload.tasks) for e in events if isinstance(e.payload, TasksChanged)]
     return lists[-1] if lists else None
 
@@ -404,7 +404,7 @@ async def log_of(state: Path, workspace: Path, session_id: str) -> tuple[list[st
     ``state`` for ``workspace``, and whether its log was trimmed."""
     store = await open_view(state, workspace)
     try:
-        events = [e.payload for e in await store.recent(session_id, 100)]
+        events = [e.payload for e in await store.after(session_id, 0)]
         trimmed = await store.trimmed(session_id)
     finally:
         await store.close()
