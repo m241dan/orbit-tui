@@ -23,3 +23,10 @@ uv run pytest --cov --cov-fail-under=100
 ```
 
 `docs/tui/` describes how the app works.
+
+## License
+
+orbit-tui is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE.md): you may
+use, change and share it for any noncommercial purpose the license permits, passing on the license
+and the line in [NOTICE](NOTICE). Commercial use needs a separate license from the owner,
+[Daniel R Koris](https://github.com/m241dan).
